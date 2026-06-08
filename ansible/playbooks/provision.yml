@@ -1,0 +1,44 @@
+# =============================================================================
+# Provisioning Playbook
+# Post-Terraform server preparation: updates, users, SSH, timezone, tools
+# =============================================================================
+
+- name: Server Provisioning
+  hosts: all
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Verify connectivity
+      ansible.builtin.ping:
+
+    - name: Gather OS-specific variables
+      ansible.builtin.include_vars: "{{ item }}"
+      with_first_found:
+        - "{{ ansible_distribution | lower }}-{{ ansible_distribution_major_version }}.yml"
+        - "{{ ansible_distribution | lower }}.yml"
+        - "default.yml"
+      ignore_errors: true
+
+  roles:
+    - role: common
+
+  post_tasks:
+    - name: Reboot if required
+      ansible.builtin.reboot:
+        reboot_timeout: 300
+        msg: "Rebooting after provisioning"
+      when: reboot_required_file is defined and reboot_required_file.stat.exists | default(false)
+
+    - name: Wait for SSH to come back
+      ansible.builtin.wait_for_connection:
+        delay: 10
+        timeout: 300
+      when: reboot_required_file is defined and reboot_required_file.stat.exists | default(false)
+
+    - name: Display provisioning summary
+      ansible.builtin.debug:
+        msg: >
+          Provisioning complete for {{ inventory_hostname }}.
+          OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
+          Kernel: {{ ansible_kernel }}

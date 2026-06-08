@@ -1,0 +1,200 @@
+# =============================================================================
+# Common Role - Main Tasks
+# Base system setup: packages, users, SSH, NTP, sysctl, logrotate
+# =============================================================================
+
+# -----------------------------------------------------------------
+# System Updates
+# -----------------------------------------------------------------
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Upgrade all packages
+  ansible.builtin.apt:
+    upgrade: safe
+  register: apt_upgrade
+
+- name: Check if reboot is required
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: reboot_required_file
+
+# -----------------------------------------------------------------
+# Install Base Packages
+# -----------------------------------------------------------------
+- name: Install common packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Install additional tools
+  ansible.builtin.apt:
+    name:
+      - python3-pip
+      - python3-venv
+      - awscli
+      - cloud-init
+    state: present
+
+# -----------------------------------------------------------------
+# Create Admin Users
+# -----------------------------------------------------------------
+- name: Create admin user accounts
+  ansible.builtin.user:
+    name: "{{ item.username }}"
+    comment: "{{ item.name }}"
+    shell: "{{ item.shell | default('/bin/bash') }}"
+    groups: "{{ item.groups | default('') }}"
+    append: true
+    create_home: true
+    state: present
+  loop: "{{ admin_users }}"
+
+- name: Set up SSH authorized keys for admin users
+  ansible.posix.authorized_key:
+    user: "{{ item.username }}"
+    state: present
+    key: "{{ item.ssh_key }}"
+    exclusive: false
+  loop: "{{ admin_users }}"
+  when: item.ssh_key is defined
+
+- name: Allow admin users to sudo without password
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible - {{ item.username }}
+      {{ item.username }} ALL=(ALL) NOPASSWD:ALL
+    dest: "/etc/sudoers.d/{{ item.username }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+  loop: "{{ admin_users }}"
+  when: "'sudo' in (item.groups | default(''))"
+
+# -----------------------------------------------------------------
+# SSH Hardening
+# -----------------------------------------------------------------
+- name: Backup original sshd_config
+  ansible.builtin.copy:
+    src: /etc/ssh/sshd_config
+    dest: /etc/ssh/sshd_config.original
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+  args:
+    creates: /etc/ssh/sshd_config.original
+
+- name: Deploy hardened SSH configuration
+  ansible.builtin.template:
+    src: sshd_config.j2
+    dest: /etc/ssh/sshd_config
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "sshd -t -f %s"
+  notify: restart sshd
+
+- name: Create SSH hardened marker file
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.hardened
+    state: touch
+    mode: "0644"
+
+# -----------------------------------------------------------------
+# NTP / Time Synchronization
+# -----------------------------------------------------------------
+- name: Install chrony for time synchronization
+  ansible.builtin.apt:
+    name: chrony
+    state: present
+
+- name: Configure chrony NTP servers
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony/chrony.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart chrony
+
+- name: Enable and start chrony
+  ansible.builtin.systemd:
+    name: chrony
+    state: started
+    enabled: true
+
+# -----------------------------------------------------------------
+# Timezone Configuration
+# -----------------------------------------------------------------
+- name: Set system timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+# -----------------------------------------------------------------
+# Sysctl Hardening
+# -----------------------------------------------------------------
+- name: Apply sysctl hardening parameters
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_set: true
+    state: present
+    reload: true
+    sysctl_file: /etc/sysctl.d/99-hardening.conf
+  loop: "{{ sysctl_params }}"
+
+# -----------------------------------------------------------------
+# Logrotate Configuration
+# -----------------------------------------------------------------
+- name: Configure logrotate for application logs
+  ansible.builtin.copy:
+    content: |
+      /var/log/web-app/*.log {
+          {{ logrotate_frequency }}
+          missingok
+          rotate {{ logrotate_retain }}
+          {% if logrotate_compress %}compress{% endif %}
+          delaycompress
+          notifempty
+          create 0640 deploy deploy
+          sharedscripts
+          postrotate
+              systemctl reload web-app > /dev/null 2>&1 || true
+          endscript
+      }
+    dest: /etc/logrotate.d/web-app
+    owner: root
+    group: root
+    mode: "0644"
+
+# -----------------------------------------------------------------
+# MOTD (Message of the Day)
+# -----------------------------------------------------------------
+- name: Set custom MOTD
+  ansible.builtin.copy:
+    content: |
+      ==================================================
+       {{ ansible_hostname }} ({{ env | default('unknown') }})
+       Managed by Ansible - IaC Pipeline
+       Unauthorized access is prohibited.
+      ==================================================
+    dest: /etc/motd
+    owner: root
+    group: root
+    mode: "0644"
+
+# -----------------------------------------------------------------
+# Cleanup
+# -----------------------------------------------------------------
+- name: Remove unnecessary packages
+  ansible.builtin.apt:
+    autoremove: true
+    purge: true
+
+- name: Clean apt cache
+  ansible.builtin.apt:
+    autoclean: true

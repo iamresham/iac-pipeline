@@ -1,0 +1,98 @@
+# ==========================
+# Terraform
+# ==========================
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Terraform variables (keep .example files)
+*.tfvars
+!*.tfvars.example
+
+# ==========================
+# Ansible
+# ==========================
+*.retry
+ansible/vault-password.txt
+ansible/vault-pass.txt
+*.decrypted
+
+# ==========================
+# Secrets & Keys
+# ==========================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+credentials.json
+secrets.yml
+secrets.yaml
+
+# ==========================
+# Python
+# ==========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ==========================
+# Go (Terratest)
+# ==========================
+*.test
+*.out
+vendor/
+
+# ==========================
+# Packer
+# ==========================
+packer_cache/
+*.box
+
+# ==========================
+# Infracost
+# ==========================
+infracost-output.json
+infracost-breakdown.json
+
+# ==========================
+# IDE & OS
+# ==========================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ==========================
+# Misc
+# ==========================
+*.log
+*.tmp
+*.bak

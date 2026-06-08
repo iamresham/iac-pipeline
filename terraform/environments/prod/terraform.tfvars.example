@@ -1,0 +1,42 @@
+# =============================================================================
+# Production Environment - Variable Values (Example)
+# Copy this file to terraform.tfvars and customize
+# =============================================================================
+
+aws_region = "us-east-1"
+
+# VPC Configuration (multi-AZ, high availability)
+vpc_cidr             = "10.2.0.0/16"
+availability_zones   = ["us-east-1a", "us-east-1b", "us-east-1c"]
+public_subnet_cidrs  = ["10.2.1.0/24", "10.2.2.0/24", "10.2.3.0/24"]
+private_subnet_cidrs = ["10.2.10.0/24", "10.2.11.0/24", "10.2.12.0/24"]
+
+# Compute Configuration (large instances, HA)
+instance_type = "t3.large"
+ami_id        = ""  # Use Packer-built AMI
+
+# Network
+admin_cidr = "10.0.0.0/8"
+
+# DNS
+domain_name = "app.example.com"
+dns_records = [
+  {
+    name    = "app"
+    type    = "A"
+    ttl     = 300
+    records = []
+    alias = {
+      name                   = "alb-prod-1234567890.us-east-1.elb.amazonaws.com"
+      zone_id                = "Z35SXDOTRQ7X7K"
+      evaluate_target_health = true
+    }
+  },
+  {
+    name    = "@"
+    type    = "TXT"
+    ttl     = 300
+    records = ["v=spf1 include:_spf.google.com ~all"]
+    alias   = null
+  }
+]

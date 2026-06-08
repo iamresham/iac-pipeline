@@ -1,0 +1,39 @@
+# =============================================================================
+# Dev Environment Inventory
+# =============================================================================
+all:
+  children:
+    webservers:
+      hosts:
+        web-dev-01:
+          ansible_host: 10.0.10.10
+          ansible_user: deploy
+          http_port: 80
+          https_port: 443
+      vars:
+        env: dev
+        app_port: 8080
+
+    databases:
+      hosts:
+        db-dev-01:
+          ansible_host: 10.0.10.20
+          ansible_user: deploy
+      vars:
+        env: dev
+        db_port: 5432
+
+    monitoring:
+      hosts:
+        mon-dev-01:
+          ansible_host: 10.0.10.30
+          ansible_user: deploy
+      vars:
+        env: dev
+        prometheus_port: 9090
+        grafana_port: 3000
+        node_exporter_port: 9100
+
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    ansible_ssh_common_args: '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'

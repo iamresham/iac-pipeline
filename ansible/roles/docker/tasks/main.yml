@@ -1,0 +1,157 @@
+# =============================================================================
+# Docker Role - Main Tasks
+# Install Docker CE, configure daemon, deploy docker-compose application
+# =============================================================================
+
+# -----------------------------------------------------------------
+# Install Docker CE
+# -----------------------------------------------------------------
+- name: Remove old Docker packages
+  ansible.builtin.apt:
+    name:
+      - docker
+      - docker-engine
+      - docker.io
+      - containerd
+      - runc
+    state: absent
+
+- name: Install Docker dependencies
+  ansible.builtin.apt:
+    name:
+      - apt-transport-https
+      - ca-certificates
+      - curl
+      - gnupg
+      - lsb-release
+    state: present
+    update_cache: true
+
+- name: Add Docker GPG key
+  ansible.builtin.apt_key:
+    url: "https://download.docker.com/linux/ubuntu/gpg"
+    state: present
+
+- name: Add Docker repository
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    state: present
+    filename: docker
+
+- name: Install Docker CE
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+
+# -----------------------------------------------------------------
+# User Configuration
+# -----------------------------------------------------------------
+- name: Add deploy user to docker group
+  ansible.builtin.user:
+    name: deploy
+    groups: docker
+    append: true
+
+# -----------------------------------------------------------------
+# Docker Daemon Configuration
+# -----------------------------------------------------------------
+- name: Create Docker configuration directory
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy Docker daemon configuration
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "python3 -c \"import json; json.load(open('%s'))\""
+  notify: restart docker
+
+# -----------------------------------------------------------------
+# Enable and Start Docker
+# -----------------------------------------------------------------
+- name: Enable and start Docker service
+  ansible.builtin.systemd:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Enable and start containerd service
+  ansible.builtin.systemd:
+    name: containerd
+    state: started
+    enabled: true
+
+# -----------------------------------------------------------------
+# Deploy Docker Compose Application
+# -----------------------------------------------------------------
+- name: Create application compose directory
+  ansible.builtin.file:
+    path: "{{ docker_compose_dir | default('/opt/docker-app') }}"
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0755"
+
+- name: Deploy docker-compose.yml
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ docker_compose_dir | default('/opt/docker-app') }}/docker-compose.yml"
+    owner: deploy
+    group: deploy
+    mode: "0644"
+  notify: restart docker compose app
+
+- name: Deploy environment file for compose
+  ansible.builtin.template:
+    src: docker.env.j2
+    dest: "{{ docker_compose_dir | default('/opt/docker-app') }}/.env"
+    owner: deploy
+    group: deploy
+    mode: "0600"
+  notify: restart docker compose app
+
+- name: Pull Docker images
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_compose_dir | default('/opt/docker-app') }}"
+    state: present
+    pull: always
+  become_user: deploy
+
+- name: Start Docker Compose application
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_compose_dir | default('/opt/docker-app') }}"
+    state: present
+  become_user: deploy
+
+# -----------------------------------------------------------------
+# Logrotate for Docker
+# -----------------------------------------------------------------
+- name: Configure logrotate for Docker containers
+  ansible.builtin.copy:
+    content: |
+      /var/lib/docker/containers/*/*.log {
+          daily
+          rotate 7
+          compress
+          delaycompress
+          missingok
+          notifempty
+          copytruncate
+          maxsize 50M
+      }
+    dest: /etc/logrotate.d/docker-containers
+    owner: root
+    group: root
+    mode: "0644"

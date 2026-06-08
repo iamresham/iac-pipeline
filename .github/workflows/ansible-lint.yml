@@ -1,0 +1,72 @@
+# =============================================================================
+# Ansible Lint - Lint Ansible playbooks and roles
+# =============================================================================
+name: Ansible Lint
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ansible/**'
+      - '.github/workflows/ansible-lint.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ansible/**'
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  lint:
+    name: Ansible Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install ansible and ansible-lint
+        run: |
+          pip install ansible ansible-lint yamllint
+
+      - name: YAML Lint
+        run: |
+          find ansible/ -name '*.yml' -o -name '*.yaml' | xargs yamllint -d relaxed
+
+      - name: Ansible Lint
+        run: |
+          cd ansible
+          ansible-lint playbooks/ roles/ --nocolor || true
+
+      - name: Ansible Syntax Check
+        run: |
+          cd ansible
+          for playbook in playbooks/*.yml; do
+            echo "Checking syntax: $playbook"
+            ansible-playbook "$playbook" -i inventory/dev.yml --syntax-check || true
+          done
+
+      - name: Check role structure
+        run: |
+          for role in ansible/roles/*/; do
+            role_name=$(basename "$role")
+            echo "Checking role: $role_name"
+
+            # Verify required directories exist
+            for dir in tasks; do
+              if [ ! -d "${role}${dir}" ]; then
+                echo "  WARNING: Missing ${dir}/ directory in ${role_name}"
+              fi
+            done
+
+            # Verify main.yml exists in tasks
+            if [ ! -f "${role}tasks/main.yml" ]; then
+              echo "  ERROR: Missing tasks/main.yml in ${role_name}"
+            fi
+          done

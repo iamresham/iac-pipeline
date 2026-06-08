@@ -1,0 +1,181 @@
+# =============================================================================
+# Security Hardening Playbook
+# CIS benchmarks: firewall, fail2ban, audit logging, sysctl, unused services
+# =============================================================================
+
+- name: Security Hardening
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    # -----------------------------------------------------------------
+    # Firewall Configuration (UFW)
+    # -----------------------------------------------------------------
+    - name: Reset UFW to defaults
+      community.general.ufw:
+        state: reset
+
+    - name: Set UFW default policies
+      community.general.ufw:
+        direction: "{{ item.direction }}"
+        policy: "{{ item.policy }}"
+      loop:
+        - { direction: incoming, policy: deny }
+        - { direction: outgoing, policy: allow }
+
+    - name: Allow SSH
+      community.general.ufw:
+        rule: limit
+        port: "{{ ssh_port | default(22) }}"
+        proto: tcp
+
+    - name: Enable UFW
+      community.general.ufw:
+        state: enabled
+
+    # -----------------------------------------------------------------
+    # Fail2Ban Configuration
+    # -----------------------------------------------------------------
+    - name: Ensure fail2ban is installed
+      ansible.builtin.apt:
+        name: fail2ban
+        state: present
+        update_cache: true
+
+    - name: Configure fail2ban jail
+      ansible.builtin.template:
+        src: templates/fail2ban-jail.local.j2
+        dest: /etc/fail2ban/jail.local
+        owner: root
+        group: root
+        mode: "0644"
+      notify: restart fail2ban
+
+    - name: Enable and start fail2ban
+      ansible.builtin.systemd:
+        name: fail2ban
+        state: started
+        enabled: true
+
+    # -----------------------------------------------------------------
+    # Audit Logging
+    # -----------------------------------------------------------------
+    - name: Ensure auditd is installed
+      ansible.builtin.apt:
+        name:
+          - auditd
+          - audispd-plugins
+        state: present
+
+    - name: Configure audit rules
+      ansible.builtin.copy:
+        content: |
+          # Monitor user/group modifications
+          -w /etc/passwd -p wa -k identity
+          -w /etc/group -p wa -k identity
+          -w /etc/shadow -p wa -k identity
+          -w /etc/sudoers -p wa -k sudoers
+
+          # Monitor login/logout events
+          -w /var/log/faillog -p wa -k logins
+          -w /var/log/lastlog -p wa -k logins
+
+          # Monitor SSH configuration
+          -w /etc/ssh/sshd_config -p wa -k sshd
+
+          # Monitor cron configuration
+          -w /etc/crontab -p wa -k cron
+          -w /etc/cron.d/ -p wa -k cron
+
+          # Make audit rules immutable (requires reboot to change)
+          -e 2
+        dest: /etc/audit/rules.d/hardening.rules
+        owner: root
+        group: root
+        mode: "0600"
+      notify: restart auditd
+
+    - name: Enable and start auditd
+      ansible.builtin.systemd:
+        name: auditd
+        state: started
+        enabled: true
+
+    # -----------------------------------------------------------------
+    # Disable Unused Services
+    # -----------------------------------------------------------------
+    - name: Disable unused services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop:
+        - rpcbind
+        - nfs-server
+        - avahi-daemon
+        - cups
+      ignore_errors: true
+
+    # -----------------------------------------------------------------
+    # Sysctl Hardening
+    # -----------------------------------------------------------------
+    - name: Apply sysctl hardening parameters
+      ansible.posix.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        sysctl_set: true
+        state: present
+        reload: true
+      loop: "{{ sysctl_params }}"
+
+    # -----------------------------------------------------------------
+    # File Permissions
+    # -----------------------------------------------------------------
+    - name: Set restrictive permissions on sensitive files
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        owner: "{{ item.owner | default('root') }}"
+        group: "{{ item.group | default('root') }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: /etc/passwd, mode: "0644" }
+        - { path: /etc/group, mode: "0644" }
+        - { path: /etc/shadow, mode: "0640" }
+        - { path: /etc/gshadow, mode: "0640" }
+        - { path: /boot/grub, mode: "0700" }
+      ignore_errors: true
+
+    # -----------------------------------------------------------------
+    # Automatic Security Updates
+    # -----------------------------------------------------------------
+    - name: Configure unattended upgrades
+      ansible.builtin.template:
+        src: templates/50unattended-upgrades.j2
+        dest: /etc/apt/apt.conf.d/50unattended-upgrades
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable automatic upgrades
+      ansible.builtin.copy:
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+          APT::Periodic::AutocleanInterval "7";
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        owner: root
+        group: root
+        mode: "0644"
+
+  handlers:
+    - name: restart fail2ban
+      ansible.builtin.systemd:
+        name: fail2ban
+        state: restarted
+
+    - name: restart auditd
+      ansible.builtin.systemd:
+        name: auditd
+        state: restarted

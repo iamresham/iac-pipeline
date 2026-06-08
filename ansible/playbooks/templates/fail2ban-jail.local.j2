@@ -1,0 +1,41 @@
+# =============================================================================
+# Fail2Ban Jail Configuration
+# Managed by Ansible - Do not edit manually
+# =============================================================================
+
+[DEFAULT]
+# Ban duration: 1 hour
+bantime  = 3600
+# Time window for counting failures
+findtime = 600
+# Max retries before ban
+maxretry = 5
+# Backend for log monitoring
+backend  = systemd
+# Action to take on ban
+banaction = iptables-multiport
+
+# Email notifications
+destemail  = {{ fail2ban_email | default('root@localhost') }}
+sender     = fail2ban@{{ ansible_hostname }}
+action     = %(action_)s
+
+[sshd]
+enabled  = true
+port     = {{ ssh_port | default(22) }}
+filter   = sshd
+logpath  = %(sshd_log)s
+maxretry = {{ fail2ban_ssh_maxretry | default(3) }}
+bantime  = {{ fail2ban_ssh_bantime | default(7200) }}
+
+[nginx-http-auth]
+enabled  = true
+port     = http,https
+filter   = nginx-http-auth
+logpath  = /var/log/nginx/error.log
+
+[nginx-botsearch]
+enabled  = true
+port     = http,https
+filter   = nginx-botsearch
+logpath  = /var/log/nginx/access.log

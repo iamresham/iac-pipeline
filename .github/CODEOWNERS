@@ -1,0 +1,32 @@
+# =============================================================================
+# CODEOWNERS - Automatic review assignment
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+# =============================================================================
+
+# Default owner for everything
+*                           @platform-team
+
+# Terraform infrastructure
+terraform/                  @platform-team
+terraform/modules/          @platform-team @senior-devops
+terraform/environments/prod/ @platform-team @tech-lead
+
+# Ansible configuration
+ansible/                    @devops-team
+ansible/playbooks/security.yml @devops-team @security-team
+ansible/roles/common/       @devops-team @security-team
+
+# OPA Policies (security review required)
+policies/                   @security-team
+policies/terraform/security.rego @security-team @tech-lead
+
+# CI/CD pipelines
+.github/workflows/          @platform-team @devops-team
+.github/workflows/terraform-cd-prod.yml @platform-team @tech-lead
+
+# Scripts
+scripts/                    @devops-team
+
+# Documentation
+docs/                       @platform-team
+ARCHITECTURE.md             @platform-team @tech-lead

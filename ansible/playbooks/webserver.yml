@@ -1,0 +1,50 @@
+# =============================================================================
+# Web Server Playbook
+# Installs NGINX, deploys application, configures firewall
+# =============================================================================
+
+- name: Web Server Configuration
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Verify common role has been applied
+      ansible.builtin.stat:
+        path: /etc/ssh/sshd_config.hardened
+      register: ssh_hardened
+
+    - name: Fail if server not provisioned
+      ansible.builtin.fail:
+        msg: "Server must be provisioned first. Run provision.yml before webserver.yml"
+      when: not ssh_hardened.stat.exists
+
+  roles:
+    - role: webserver
+
+  post_tasks:
+    - name: Verify NGINX is running
+      ansible.builtin.uri:
+        url: "http://localhost:{{ app_port | default(80) }}"
+        status_code: [200, 301, 302, 404]
+        timeout: 10
+      register: nginx_check
+      ignore_errors: true
+
+    - name: Report NGINX status
+      ansible.builtin.debug:
+        msg: "NGINX health check: {{ nginx_check.status | default('FAILED') }}"
+
+    - name: Configure UFW for web servers
+      community.general.ufw:
+        rule: "{{ item.rule }}"
+        port: "{{ item.port }}"
+        proto: "{{ item.proto }}"
+        src: "{{ item.from | default('any') }}"
+      loop: "{{ web_firewall_rules | default([]) }}"
+      notify: reload ufw
+
+  handlers:
+    - name: reload ufw
+      community.general.ufw:
+        state: reloaded

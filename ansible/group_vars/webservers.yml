@@ -1,0 +1,62 @@
+# =============================================================================
+# Group Variables - Web Servers
+# =============================================================================
+
+# NGINX Configuration
+nginx_worker_processes: auto
+nginx_worker_connections: 1024
+nginx_keepalive_timeout: 65
+nginx_client_max_body_size: "10m"
+nginx_server_tokens: "off"
+
+# Security headers
+nginx_security_headers:
+  X-Frame-Options: "SAMEORIGIN"
+  X-Content-Type-Options: "nosniff"
+  X-XSS-Protection: "1; mode=block"
+  Referrer-Policy: "strict-origin-when-cross-origin"
+  Strict-Transport-Security: "max-age=31536000; includeSubDomains"
+  Content-Security-Policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+
+# Application configuration
+app_name: "web-app"
+app_port: 8080
+app_user: "deploy"
+app_group: "deploy"
+app_home: "/opt/web-app"
+app_log_dir: "/var/log/web-app"
+
+# Domain names
+domain_names:
+  - "app.example.com"
+  - "www.app.example.com"
+
+# NGINX virtual host configuration
+nginx_vhosts:
+  - server_name: "app.example.com"
+    listen_port: 80
+    root: "/var/www/html"
+    proxy_pass: "http://127.0.0.1:8080"
+    ssl: false
+    redirect_to_https: true
+
+  - server_name: "app.example.com"
+    listen_port: 443
+    root: "/var/www/html"
+    proxy_pass: "http://127.0.0.1:8080"
+    ssl: true
+    ssl_certificate: "/etc/ssl/certs/app.example.com.crt"
+    ssl_certificate_key: "/etc/ssl/private/app.example.com.key"
+
+# Firewall rules for web servers
+web_firewall_rules:
+  - port: 80
+    proto: tcp
+    rule: allow
+  - port: 443
+    proto: tcp
+    rule: allow
+  - port: 22
+    proto: tcp
+    rule: allow
+    from: "10.0.0.0/8"

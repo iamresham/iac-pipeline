@@ -1,0 +1,61 @@
+# EditorConfig - https://editorconfig.org
+# Maintain consistent coding styles across editors and IDEs
+
+root = true
+
+# Default settings for all files
+[*]
+indent_style = space
+indent_size = 2
+end_of_line = lf
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true
+max_line_length = 120
+
+# Terraform files
+[*.tf]
+indent_size = 2
+
+[*.tfvars]
+indent_size = 2
+
+# YAML files (GitHub Actions, Ansible, etc.)
+[*.{yml,yaml}]
+indent_size = 2
+
+# JSON files
+[*.json]
+indent_size = 2
+
+# Python files
+[*.py]
+indent_size = 4
+
+# Go files (Terratest)
+[*.go]
+indent_size = 4
+
+# Shell scripts
+[*.sh]
+indent_size = 2
+
+# HCL files (Packer)
+[*.hcl]
+indent_size = 2
+
+# Rego policy files
+[*.rego]
+indent_size = 4
+
+# Markdown files
+[*.md]
+trim_trailing_whitespace = false
+
+# Makefile (must use tabs)
+[Makefile]
+indent_style = tab
+
+# Jinja2 templates
+[*.j2]
+indent_size = 2

@@ -1,0 +1,83 @@
+# =============================================================================
+# Terraform CD - Dev Environment
+# Auto-applies to dev on merge to main
+# =============================================================================
+name: Terraform CD - Dev
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/terraform-cd-dev.yml'
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  TF_VERSION: '1.7.5'
+  ENVIRONMENT: dev
+
+jobs:
+  deploy:
+    name: Deploy to Dev
+    runs-on: ubuntu-latest
+    environment: dev
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Terraform Init
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform plan -no-color -input=false -out=tfplan
+
+      - name: Terraform Apply
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform apply -no-color -input=false tfplan
+
+      - name: Run Smoke Tests
+        run: |
+          chmod +x tests/smoke/post-deploy-check.sh
+          ./tests/smoke/post-deploy-check.sh ${{ env.ENVIRONMENT }} || true
+
+      - name: Terraform Output
+        id: output
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform output -json > ../../outputs-${{ env.ENVIRONMENT }}.json
+
+      - name: Upload Outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-outputs-${{ env.ENVIRONMENT }}
+          path: terraform/outputs-${{ env.ENVIRONMENT }}.json
+
+  # ---------------------------------------------------------------------------
+  # Trigger Staging Deployment
+  # ---------------------------------------------------------------------------
+  trigger-staging:
+    name: Trigger Staging
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger staging workflow
+        uses: peter-evans/repository-dispatch@v3
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          event-type: deploy-staging

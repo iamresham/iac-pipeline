@@ -1,0 +1,91 @@
+# =============================================================================
+# Group Variables - All Hosts (Common)
+# =============================================================================
+
+# NTP Configuration
+ntp_servers:
+  - 0.pool.ntp.org
+  - 1.pool.ntp.org
+  - 2.pool.ntp.org
+  - 3.pool.ntp.org
+ntp_timezone: "UTC"
+
+# System timezone
+timezone: "UTC"
+
+# SSH Configuration
+ssh_port: 22
+ssh_permit_root_login: "no"
+ssh_password_authentication: "no"
+ssh_max_auth_tries: 3
+ssh_x11_forwarding: "no"
+
+# Admin users
+admin_users:
+  - username: admin
+    name: "Platform Admin"
+    shell: /bin/bash
+    groups: sudo
+    ssh_key: "{{ lookup('file', '~/.ssh/iac-pipeline-key.pub') }}"
+  - username: deploy
+    name: "Deployment User"
+    shell: /bin/bash
+    groups: sudo,docker
+    ssh_key: "{{ lookup('file', '~/.ssh/iac-pipeline-key.pub') }}"
+
+# Common packages to install on all hosts
+common_packages:
+  - curl
+  - wget
+  - vim
+  - htop
+  - unzip
+  - jq
+  - net-tools
+  - dnsutils
+  - git
+  - software-properties-common
+  - apt-transport-https
+  - ca-certificates
+  - gnupg
+  - lsb-release
+  - chrony
+  - fail2ban
+  - ufw
+  - auditd
+  - unattended-upgrades
+
+# Sysctl hardening parameters
+sysctl_params:
+  - name: net.ipv4.ip_forward
+    value: "0"
+  - name: net.ipv4.conf.all.send_redirects
+    value: "0"
+  - name: net.ipv4.conf.default.send_redirects
+    value: "0"
+  - name: net.ipv4.conf.all.accept_source_route
+    value: "0"
+  - name: net.ipv4.conf.all.accept_redirects
+    value: "0"
+  - name: net.ipv4.conf.all.secure_redirects
+    value: "0"
+  - name: net.ipv4.conf.all.log_martians
+    value: "1"
+  - name: net.ipv4.icmp_echo_ignore_broadcasts
+    value: "1"
+  - name: net.ipv4.conf.all.rp_filter
+    value: "1"
+  - name: net.ipv6.conf.all.accept_redirects
+    value: "0"
+  - name: kernel.randomize_va_space
+    value: "2"
+
+# Logrotate configuration
+logrotate_frequency: weekly
+logrotate_retain: 12
+logrotate_compress: true
+
+# Automatic security updates
+unattended_upgrade_enabled: true
+unattended_upgrade_mail: "platform-team@example.com"
+unattended_upgrade_remove_unused: true

@@ -1,0 +1,150 @@
+# =============================================================================
+# Terraform CD - Production Environment
+# Manual approval required before applying to production
+# =============================================================================
+name: Terraform CD - Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy-prod" to confirm production deployment'
+        required: true
+        type: string
+      skip_tests:
+        description: 'Skip pre-deploy tests (not recommended)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  TF_VERSION: '1.7.5'
+  ENVIRONMENT: prod
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Pre-flight Validation
+  # ---------------------------------------------------------------------------
+  validate:
+    name: Pre-flight Validation
+    runs-on: ubuntu-latest
+    if: github.event.inputs.confirm == 'deploy-prod'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Terraform Init
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform validate
+
+      - name: Install conftest
+        run: |
+          CONFTEST_VERSION="0.46.0"
+          curl -sL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | tar xz
+          sudo mv conftest /usr/local/bin/
+
+      - name: Generate plan and check policies
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: |
+          terraform plan -out=tfplan -input=false
+          terraform show -json tfplan > plan.json
+          conftest test plan.json --policy ../../../policies/terraform/
+
+      - name: Security scan
+        uses: aquasecurity/tfsec-action@v1.0.3
+        with:
+          soft_fail: false
+          working_directory: terraform/environments/${{ env.ENVIRONMENT }}
+
+  # ---------------------------------------------------------------------------
+  # Manual Approval Gate
+  # ---------------------------------------------------------------------------
+  approval:
+    name: Manual Approval
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Approval Check
+        run: echo "Production deployment approved by reviewer"
+
+  # ---------------------------------------------------------------------------
+  # Deploy to Production
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: Deploy to Production
+    needs: approval
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Terraform Init
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform plan -no-color -input=false -out=tfplan
+
+      - name: Terraform Apply
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform apply -no-color -input=false tfplan
+
+      - name: Post-deploy Verification
+        run: |
+          chmod +x tests/smoke/post-deploy-check.sh
+          ./tests/smoke/post-deploy-check.sh ${{ env.ENVIRONMENT }}
+
+      - name: Run Integration Tests
+        run: |
+          pip install pytest requests
+          TEST_ENV=${{ env.ENVIRONMENT }} python -m pytest tests/integration/ -v --tb=short
+
+      - name: Terraform Output
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform output -json > ../../outputs-${{ env.ENVIRONMENT }}.json
+
+      - name: Upload Outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-outputs-${{ env.ENVIRONMENT }}
+          path: terraform/outputs-${{ env.ENVIRONMENT }}.json
+
+      - name: Notify Deployment
+        if: always()
+        run: |
+          echo "Production deployment status: ${{ job.status }}"
+          # Add Slack/Teams notification here

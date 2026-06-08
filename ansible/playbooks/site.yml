@@ -1,0 +1,16 @@
+# =============================================================================
+# Master Site Playbook
+# Imports all playbooks in the correct order
+# =============================================================================
+
+# Phase 1: Base provisioning (common packages, users, SSH, NTP)
+- name: Provision base system
+  import_playbook: provision.yml
+
+# Phase 2: Web server setup (NGINX, application deployment)
+- name: Configure web servers
+  import_playbook: webserver.yml
+
+# Phase 3: Security hardening (CIS benchmarks, firewall, fail2ban)
+- name: Apply security hardening
+  import_playbook: security.yml

@@ -1,0 +1,97 @@
+# =============================================================================
+# Terraform CD - Staging Environment
+# Auto-applies to staging after dev succeeds
+# =============================================================================
+name: Terraform CD - Staging
+
+on:
+  repository_dispatch:
+    types: [deploy-staging]
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "yes" to confirm staging deployment'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  TF_VERSION: '1.7.5'
+  ENVIRONMENT: staging
+
+jobs:
+  deploy:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Terraform Init
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform plan -no-color -input=false -out=tfplan
+
+      - name: Terraform Apply
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform apply -no-color -input=false tfplan
+
+      - name: Run Smoke Tests
+        run: |
+          chmod +x tests/smoke/post-deploy-check.sh
+          ./tests/smoke/post-deploy-check.sh ${{ env.ENVIRONMENT }}
+
+      - name: Run Integration Tests
+        run: |
+          pip install pytest requests
+          TEST_ENV=${{ env.ENVIRONMENT }} python -m pytest tests/integration/ -v --tb=short || true
+
+      - name: Ansible Configuration
+        run: |
+          pip install ansible
+          cd ansible
+          ansible-playbook -i inventory/${{ env.ENVIRONMENT }}.yml playbooks/site.yml --check || true
+
+      - name: Terraform Output
+        id: output
+        working-directory: terraform/environments/${{ env.ENVIRONMENT }}
+        run: terraform output -json > ../../outputs-${{ env.ENVIRONMENT }}.json
+
+      - name: Upload Outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-outputs-${{ env.ENVIRONMENT }}
+          path: terraform/outputs-${{ env.ENVIRONMENT }}.json
+
+  # ---------------------------------------------------------------------------
+  # Production Approval Gate
+  # ---------------------------------------------------------------------------
+  production-approval:
+    name: Production Approval
+    needs: deploy
+    runs-on: ubuntu-latest
+    environment: production-approval
+    steps:
+      - name: Approve Production Deployment
+        run: |
+          echo "Staging deployment successful."
+          echo "Production deployment approved."

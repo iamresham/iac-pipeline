@@ -1,0 +1,49 @@
+# =============================================================================
+# Application Systemd Service Unit
+# Managed by Ansible - Do not edit manually
+# =============================================================================
+
+[Unit]
+Description={{ app_name | default('web-app') }} Application Service
+Documentation=https://github.com/themilton/iac-pipeline
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ app_user | default('deploy') }}
+Group={{ app_group | default('deploy') }}
+WorkingDirectory={{ app_home | default('/opt/web-app') }}
+
+# Execution
+ExecStart=/usr/bin/python3 -m http.server {{ app_port | default(8080) }} --directory {{ app_home | default('/opt/web-app') }}
+ExecReload=/bin/kill -HUP $MAINPID
+
+# Restart policy
+Restart=always
+RestartSec=5
+StartLimitInterval=60
+StartLimitBurst=3
+
+# Environment
+Environment=PYTHONUNBUFFERED=1
+Environment=APP_ENV={{ env | default('production') }}
+Environment=APP_PORT={{ app_port | default(8080) }}
+
+# Logging
+StandardOutput=append:{{ app_log_dir | default('/var/log/web-app') }}/app.log
+StandardError=append:{{ app_log_dir | default('/var/log/web-app') }}/error.log
+SyslogIdentifier={{ app_name | default('web-app') }}
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths={{ app_home | default('/opt/web-app') }} {{ app_log_dir | default('/var/log/web-app') }}
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,65 @@
+# =============================================================================
+# SSH Daemon Configuration (Hardened)
+# Managed by Ansible - Do not edit manually
+# =============================================================================
+
+# Network
+Port {{ ssh_port | default(22) }}
+AddressFamily inet
+ListenAddress 0.0.0.0
+Protocol 2
+
+# Authentication
+PermitRootLogin {{ ssh_permit_root_login | default('no') }}
+PasswordAuthentication {{ ssh_password_authentication | default('no') }}
+ChallengeResponseAuthentication no
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+MaxAuthTries {{ ssh_max_auth_tries | default(3) }}
+MaxSessions 5
+LoginGraceTime 30
+PermitEmptyPasswords no
+
+# User restrictions
+AllowUsers {{ admin_users | map(attribute='username') | join(' ') }}
+AllowGroups sudo
+
+# Key exchange and ciphers (modern, secure only)
+KexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com
+
+# Host keys
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+
+# Forwarding
+X11Forwarding {{ ssh_x11_forwarding | default('no') }}
+AllowTcpForwarding no
+AllowAgentForwarding no
+GatewayPorts no
+PermitTunnel no
+
+# Logging
+SyslogFacility AUTH
+LogLevel VERBOSE
+
+# Session
+ClientAliveInterval 300
+ClientAliveCountMax 2
+TCPKeepAlive yes
+UseDNS no
+
+# Banner
+Banner /etc/motd
+PrintMotd no
+PrintLastLog yes
+
+# Security
+StrictModes yes
+IgnoreRhosts yes
+HostbasedAuthentication no
+PermitUserEnvironment no
+
+# SFTP
+Subsystem sftp /usr/lib/openssh/sftp-server -f AUTHPRIV -l INFO

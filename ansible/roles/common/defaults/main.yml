@@ -1,0 +1,69 @@
+# =============================================================================
+# Common Role - Default Variables
+# =============================================================================
+
+# NTP
+ntp_servers:
+  - 0.pool.ntp.org
+  - 1.pool.ntp.org
+  - 2.pool.ntp.org
+  - 3.pool.ntp.org
+
+# Timezone
+timezone: "UTC"
+
+# SSH
+ssh_port: 22
+ssh_permit_root_login: "no"
+ssh_password_authentication: "no"
+ssh_max_auth_tries: 3
+ssh_x11_forwarding: "no"
+
+# Admin users
+admin_users:
+  - username: admin
+    name: "Platform Admin"
+    shell: /bin/bash
+    groups: sudo
+  - username: deploy
+    name: "Deployment User"
+    shell: /bin/bash
+    groups: sudo,docker
+
+# Common packages
+common_packages:
+  - curl
+  - wget
+  - vim
+  - htop
+  - unzip
+  - jq
+  - net-tools
+  - dnsutils
+  - git
+  - chrony
+  - fail2ban
+  - ufw
+  - auditd
+  - unattended-upgrades
+
+# Sysctl parameters
+sysctl_params:
+  - name: net.ipv4.ip_forward
+    value: "0"
+  - name: net.ipv4.conf.all.accept_redirects
+    value: "0"
+  - name: net.ipv4.conf.all.send_redirects
+    value: "0"
+  - name: kernel.randomize_va_space
+    value: "2"
+
+# Logrotate
+logrotate_frequency: weekly
+logrotate_retain: 12
+logrotate_compress: true
+
+# Auto-updates
+unattended_upgrade_enabled: true
+unattended_upgrade_mail: ""
+unattended_upgrade_remove_unused: true
